@@ -4,7 +4,13 @@ Monitor failures, try a configured recovery, and verify the result. Add a fault 
 
 ## Install
 
-Requires Home Assistant 2026.10.4 or later. Add this repository as a custom **Integration** repository in HACS, or copy `custom_components/fault_watchdog` into your Home Assistant configuration directory. Put the [example rules](examples/rules.yaml) in `watchdog_rules.yaml`, replace the example entities and config-entry ID, and include it in `configuration.yaml`:
+Requires Home Assistant 2026.10.4 or later.
+
+- **Home Assistant 2026.11 or later:** Open **Settings → Marketplace → Add from link**, enter `https://github.com/lunaroja/ha-fault-watchdog`, and install a release.
+- **Home Assistant 2026.10:** Add the same URL to HACS as a custom repository of type **Integration**.
+- **Manual installation:** From a [published release](https://github.com/lunaroja/ha-fault-watchdog/releases/latest), copy `custom_components/fault_watchdog` into your Home Assistant configuration directory under `custom_components/`.
+
+Put the [example rules](examples/rules.yaml) in `watchdog_rules.yaml`, replace the example entities and config-entry ID, and include it in `configuration.yaml`:
 
 ```yaml
 fault_watchdog: !include watchdog_rules.yaml
@@ -16,7 +22,7 @@ Ring starts as a notification-only check. YoLink can be observed with recovery d
 
 ### Set up the notifier
 
-Copy [notifier.yaml](blueprints/automation/fault_watchdog/notifier.yaml) to `blueprints/automation/fault_watchdog/notifier.yaml` in your Home Assistant config directory. Create one automation from the blueprint and select the notification actions. Add any time, presence, or quiet-hours conditions in the blueprint. For example, the delivery action can use `{{ notice.title }}` and `{{ notice.message }}` and, for the mobile app, set `data.tag` to `{{ notice.tag }}` to replace a previous notice. The blueprint polls once per minute and records handoff after the action sequence succeeds.
+[Import the Notifier blueprint](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Flunaroja%2Fha-fault-watchdog%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Ffault_watchdog%2Fnotifier.yaml), or copy [notifier.yaml](blueprints/automation/fault_watchdog/notifier.yaml) to `blueprints/automation/fault_watchdog/notifier.yaml` in your Home Assistant config directory. Create one automation from the blueprint and select the notification actions. Add any time, presence, or quiet-hours conditions in the blueprint. For example, the delivery action can use `{{ notice.title }}` and `{{ notice.message }}` and, for the mobile app, set `data.tag` to `{{ notice.tag }}` to replace a previous notice. The blueprint polls once per minute and records handoff after the action sequence succeeds.
 
 ### Add another fault
 
