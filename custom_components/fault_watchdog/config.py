@@ -66,5 +66,6 @@ CONFIG_SCHEMA = vol.Schema({
         vol.Optional("rules", default=dict): {identifier: rule},
         vol.Optional("jobs", default=dict): {identifier: job},
         vol.Optional("routes", default=dict): {identifier: delivery_route},
+        vol.Optional("restart_audit", default=False): bool,
     },
 }, extra=vol.ALLOW_EXTRA)

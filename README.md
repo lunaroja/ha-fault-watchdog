@@ -34,6 +34,24 @@ Each rule needs a stable ID, a title, and a Home Assistant `fault` template. It 
 
 See the [architecture and failure semantics](docs/architecture.md), including how retries, permissions, and restarting interact. The templates in the examples can be adapted using [Home Assistant templating](https://www.home-assistant.io/docs/templating/) and [action response data](https://www.home-assistant.io/docs/automation/action/#action-response-data).
 
+### Restart attribution
+
+Set `restart_audit: true` under `fault_watchdog:` to enable the optional audit.
+It records Core lifecycle events and uses bounded Supervisor evidence when
+available. Without that evidence, a cause may be unknown. The private journal
+retains recent classified startup reports and administrator-supplied restart
+reasons. Raw Supervisor logs are kept out of the journal.
+
+The administrator actions are `fault_watchdog.restart_current`,
+`fault_watchdog.restart_pending`, `fault_watchdog.restart_history`, and
+`fault_watchdog.restart`. Supply a short `reason` and optionally a `source`
+to the restart action. It records the request before calling Core's native
+restart action. Notification conditions and delivery stay in local automations.
+
+If upgrading from a separate `restart_audit` integration, remove its YAML
+configuration when enabling the Watchdog audit and update callers to the actions
+above. The audit reuses the existing local journal, including recorded requests.
+
 ## Develop
 
 Run `python3.14 -m pip install -r requirements_test.txt` and `python3.14 -m pytest -q`. Tests run against Home Assistant Core 2026.10.4 with synthetic entities and services. Licensed under [MIT](LICENSE).

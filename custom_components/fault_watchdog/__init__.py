@@ -18,6 +18,7 @@ import voluptuous as vol
 from . import storage
 from .config import CONFIG_SCHEMA, DOMAIN, identifier
 from .model import Incident, Observation, notice_kind, transition
+from .restart_audit import async_setup_restart_audit
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -296,6 +297,12 @@ async def async_setup(hass, config):
     except Exception:
         _LOGGER.error("Watcher could not load its rules or journal")
         return False
+
+    if config[DOMAIN]["restart_audit"]:
+        if "restart_audit" in config:
+            _LOGGER.error("Remove the standalone restart_audit configuration to enable Watchdog restart auditing")
+        else:
+            await async_setup_restart_audit(hass)
 
     hass.data[DOMAIN] = watcher
 

@@ -35,3 +35,26 @@ deliver:
       required: true
       selector:
         object:
+restart:
+  name: Restart Home Assistant with a reason
+  description: Save the reason in the local restart history, then request a native Core restart.
+  fields:
+    reason:
+      name: Reason
+      required: true
+      selector:
+        text:
+    source:
+      name: Requester
+      description: A short app name or maintenance task reference.
+      selector:
+        text:
+restart_current:
+  name: Get the current startup
+  description: Return the startup time and any corroborated restart evidence.
+restart_history:
+  name: Get restart history
+  description: Return the local history of recent Core startups and logged restart requests.
+restart_pending:
+  name: Get the pending restart request
+  description: Return the current logged reason while Core is shutting down.
