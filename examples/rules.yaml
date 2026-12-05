@@ -1,0 +1,66 @@
+# Example for configuration.yaml under fault_watchdog: !include watcher_rules.yaml
+# Replace every synthetic entity and config entry ID before using this file.
+startup_grace_seconds: 120
+rules:
+  ring_source_freshness:
+    title: Ring source data is stale
+    interval_seconds: 30
+    fault_seconds: 600
+    healthy_seconds: 60
+    variables:
+      alarm: alarm_control_panel.example_ring
+      contacts:
+        - sensor.example_ring_contact_a
+        - sensor.example_ring_contact_b
+        - sensor.example_ring_contact_c
+      maximum_age: 10800
+    fault: >-
+      {% set newest = namespace(ts=0, found_live=false) %}
+      {% set now_ts = as_timestamp(now()) %}
+      {% for entity in contacts if has_value(entity) %}
+        {% set newest.found_live = true %}
+        {% set stamp = as_timestamp(state_attr(entity, 'lastCommTime'), 0) %}
+        {% if newest.ts < stamp <= now_ts + 300 %}
+          {% set newest.ts = stamp %}
+        {% endif %}
+      {% endfor %}
+      {{ not has_value(alarm) or not newest.found_live or now_ts - newest.ts >= maximum_age }}
+    notification:
+      message: Ring contact reports are missing or stale. Check the Ring cloud path and verify a contact reports again.
+      recovery_message: Home Assistant received recent Ring contact data again.
+      repeat_seconds: 21600
+  yolink_startup:
+    title: YoLink sensors unavailable at startup
+    interval_seconds: 15
+    variables:
+      entry_id: &yolink_entry "00000000000000000000000000000000"
+      sensors:
+        - sensor.example_yolink_temperature
+        - binary_sensor.example_yolink_leak
+      wan_a: binary_sensor.example_wan_a
+      wan_b: binary_sensor.example_wan_b
+    fault: >-
+      {% set phase = config_entry_attr(entry_id, 'state') | string %}
+      {% set live = sensors | select('has_value') | list | count %}
+      {% if phase == 'setup_error' and live == 0 %}{{ true }}
+      {% elif phase == 'loaded' and live == sensors | count %}{{ false }}
+      {% else %}{{ none }}{% endif %}
+    recovery:
+      enabled: false
+      scope: example_yolink_entry
+      action: homeassistant.reload_config_entry
+      data:
+        entry_id: *yolink_entry
+      when: >-
+        {{ config_entry_attr(entry_id, 'domain') == 'yolink'
+           and config_entry_attr(entry_id, 'disabled_by') is none
+           and (is_state(wan_a, 'on') or is_state(wan_b, 'on')) }}
+      verify: >-
+        {{ config_entry_attr(entry_id, 'state') | string == 'loaded'
+           and sensors | reject('has_value') | list | count == 0 }}
+      startup_window_seconds: 1020
+      verify_delay_seconds: 90
+      max_attempts: 1
+    notification:
+      message: The YoLink startup check found all selected sensors unavailable. Check integration setup and reauthentication if needed.
+      recovery_message: YoLink loaded and all selected sensors report usable values again.

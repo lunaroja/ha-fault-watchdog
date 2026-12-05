@@ -1,0 +1,45 @@
+blueprint:
+  name: Watcher incident notifier
+  description: >
+    Delivers pending Watcher notices after your delivery conditions pass.
+    Configure one notifier instance per Watcher installation. Use notice.title,
+    notice.message, notice.kind, notice.rule_id and notice.tag in the actions.
+  domain: automation
+  homeassistant:
+    min_version: 2026.10.4
+  input:
+    delivery_conditions:
+      name: Delivery conditions
+      description: Optional time, presence, or quiet-hours conditions.
+      default: []
+      selector:
+        condition:
+    delivery_actions:
+      name: Delivery actions
+      description: Choose the notification action and reference the notice variables.
+      selector:
+        action:
+mode: single
+max_exceeded: silent
+triggers:
+  - trigger: time_pattern
+    minutes: "/1"
+conditions: !input delivery_conditions
+actions:
+  - action: fault_watchdog.pending_notifications
+    response_variable: pending
+  - repeat:
+      for_each: "{{ pending.notices }}"
+      sequence:
+        - variables:
+            notice: "{{ repeat.item }}"
+        - if: !input delivery_conditions
+          then:
+            - choose:
+                - conditions: []
+                  sequence: !input delivery_actions
+            - action: fault_watchdog.acknowledge_notification
+              data:
+                rule_id: "{{ notice.rule_id }}"
+                incident_id: "{{ notice.incident_id }}"
+                kind: "{{ notice.kind }}"

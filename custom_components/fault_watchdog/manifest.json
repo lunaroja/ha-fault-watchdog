@@ -1,0 +1,10 @@
+{
+  "domain": "fault_watchdog",
+  "name": "Fault Watchdog",
+  "codeowners": ["@lunaroja"],
+  "documentation": "https://github.com/lunaroja/ha-fault-watchdog",
+  "integration_type": "service",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/lunaroja/ha-fault-watchdog/issues",
+  "version": "0.1.0"
+}

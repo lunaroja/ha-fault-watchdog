@@ -1,0 +1,33 @@
+# Home Assistant Fault Watchdog
+
+Monitor failures, try a configured recovery, and verify the result. Add a fault by declaring a rule, including for an integration from another repository. The separate Notifier blueprint delivers pending notices using actions and conditions you choose.
+
+## Install
+
+Requires Home Assistant 2026.10.4 or later. Add this repository as a custom **Integration** repository in HACS, or copy `custom_components/fault_watchdog` into your Home Assistant configuration directory. Put the [example rules](examples/rules.yaml) in `watchdog_rules.yaml`, replace the example entities and config-entry ID, and include it in `configuration.yaml`:
+
+```yaml
+fault_watchdog: !include watchdog_rules.yaml
+```
+
+Run Home Assistant's configuration check, then restart Core. Run `fault_watchdog.status` in Developer Tools to inspect a rule after its startup grace period and first sample. Rules are re-read on restart.
+
+Ring starts as a notification-only check. YoLink can be observed with recovery disabled. To enable recovery, confirm that the selected entry is the intended native YoLink entry, the sensor group represents the outage, and both WAN probes report as expected. Review the existing automation for that entry so only one policy owns automatic reloads.
+
+### Set up the notifier
+
+Copy [notifier.yaml](blueprints/automation/fault_watchdog/notifier.yaml) to `blueprints/automation/fault_watchdog/notifier.yaml` in your Home Assistant config directory. Create one automation from the blueprint and select the notification actions. Add any time, presence, or quiet-hours conditions in the blueprint. For example, the delivery action can use `{{ notice.title }}` and `{{ notice.message }}` and, for the mobile app, set `data.tag` to `{{ notice.tag }}` to replace a previous notice. The blueprint polls once per minute and records handoff after the action sequence succeeds.
+
+### Add another fault
+
+Each rule needs a stable ID, a title, and a Home Assistant `fault` template. It must return a real Boolean or `none`. Use `true` for a fault, `false` for proven health, and `none` for insufficient evidence. Templates can read native entities, source timestamps or attributes. To watch an event-driven integration, expose its last useful event through its event entity or a native trigger-based template sensor. For APIs and actions that return information, configure an optional read-only `probe`; its response is available in the template as `probe`.
+
+- `variables` holds reusable inputs. Use `interval_seconds`, `fault_seconds`, and `healthy_seconds` to establish cadence and qualification.
+- `recovery` selects a fixed Home Assistant action or script, static data, and a scope shared by rules that can affect the same underlying resource. It requires an independent `verify` template. Use `when` for prerequisites such as strong WAN evidence or an idle device. Recovery defaults to disabled and one attempt per incident. A startup window further limits actions to that window and to one dispatch per Core session for that rule.
+- `notification` is optional. Configure a message, optional recovery message, and optional repeat delay in seconds. The notifier handles delivery conditions and routing independently of the recovery decision.
+
+See the [architecture and failure semantics](docs/architecture.md), including how retries, permissions, and restarting interact. The templates in the examples can be adapted using [Home Assistant templating](https://www.home-assistant.io/docs/templating/) and [action response data](https://www.home-assistant.io/docs/automation/action/#action-response-data).
+
+## Develop
+
+Run `python3.14 -m pip install -r requirements_test.txt` and `python3.14 -m pytest -q`. Tests run against Home Assistant Core 2026.10.4 with synthetic entities and services. Licensed under [MIT](LICENSE).

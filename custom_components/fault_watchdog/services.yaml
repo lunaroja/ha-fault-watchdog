@@ -1,0 +1,25 @@
+status:
+  name: Watcher status
+  description: Return the last observed result and bounded incident state for each rule.
+pending_notifications:
+  name: Pending notifications
+  description: Read sanitized and currently eligible notices.
+acknowledge_notification:
+  name: Acknowledge notification
+  description: Record delivery after a notifier has successfully handed off a notice.
+  fields:
+    rule_id:
+      required: true
+      selector:
+        text:
+    incident_id:
+      required: true
+      selector:
+        text:
+    kind:
+      required: true
+      selector:
+        select:
+          options:
+            - fault
+            - recovered
