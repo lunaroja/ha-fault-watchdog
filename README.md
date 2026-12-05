@@ -31,3 +31,9 @@ See the [architecture and failure semantics](docs/architecture.md), including ho
 ## Develop
 
 Run `python3.14 -m pip install -r requirements_test.txt` and `python3.14 -m pytest -q`. Tests run against Home Assistant Core 2026.10.4 with synthetic entities and services. Licensed under [MIT](LICENSE).
+
+For an existing domain-specific monitor, define a scheduled action under
+`jobs` and move its old timer after validating the new job. Domain callbacks
+can opt into a bounded next-check delay. Configure `routes` and call
+`fault_watchdog.deliver` to reuse one statically chosen notification transport.
+See [migration and error handling](docs/architecture.md#migrating-a-specialist-monitor).

@@ -23,3 +23,15 @@ acknowledge_notification:
           options:
             - fault
             - recovered
+deliver:
+  name: Deliver through a notification route
+  description: Forward a notice through a statically configured notify or persistent-notification action.
+  fields:
+    route:
+      required: true
+      selector:
+        text:
+    payload:
+      required: true
+      selector:
+        object:

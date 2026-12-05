@@ -14,7 +14,7 @@ def action_schema(default_timeout):
         vol.Required("action"): action_name,
         vol.Optional("data", default=dict): dict,
         vol.Optional("timeout_seconds", default=default_timeout): vol.All(
-            int, vol.Range(min=1, max=120)
+            int, vol.Range(min=1, max=300)
         ),
     }
 
@@ -48,9 +48,23 @@ rule = vol.Schema({
     },
 })
 
+job = vol.Schema({
+    **action_schema(30),
+    vol.Required("interval_seconds"): vol.All(int, vol.Range(min=5, max=86400)),
+    vol.Optional("start_delay_seconds", default=0): seconds,
+    vol.Optional("adaptive_delay", default=False): bool,
+    vol.Optional("when", default="{{ true }}"): str,
+})
+
+delivery_route = vol.All(str, vol.Match(
+    r"^(notify\.[a-z][a-z0-9_]*|persistent_notification\.(create|dismiss))\Z"
+))
+
 CONFIG_SCHEMA = vol.Schema({
     vol.Optional(DOMAIN): {
         vol.Optional("startup_grace_seconds", default=60): seconds,
-        vol.Required("rules"): vol.All({identifier: rule}, vol.Length(min=1, max=250)),
+        vol.Optional("rules", default=dict): {identifier: rule},
+        vol.Optional("jobs", default=dict): {identifier: job},
+        vol.Optional("routes", default=dict): {identifier: delivery_route},
     },
 }, extra=vol.ALLOW_EXTRA)

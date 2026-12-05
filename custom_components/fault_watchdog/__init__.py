@@ -27,6 +27,14 @@ class Watcher:
         self.hass = hass
         self.rules = config["rules"]
         self.grace = config["startup_grace_seconds"]
+        self.jobs = config.get("jobs", {})
+        self.routes = config.get("routes", {})
+        self.job_status = {key: {"outcome": "waiting"} for key in self.jobs}
+        self.job_due = {}
+        self.job_running = {}
+        self.job_guards = {key: Template(job["when"], hass) for key, job in self.jobs.items()}
+        for guard in self.job_guards.values():
+            guard.ensure_valid()
         self.path = path
         self.incidents = incidents
         self.started_at = None
@@ -87,7 +95,15 @@ class Watcher:
 
     @callback
     def tick(self, _now=None):
-        if self.started_at is None or monotonic() - self.started_at < self.grace:
+        if self.started_at is None:
+            return
+        now = monotonic()
+        for key in self.jobs:
+            if now >= self.job_due[key] and key not in self.job_running:
+                self.job_running[key] = self.hass.async_create_background_task(
+                    self.run_job(key), f"Watcher job: {key}", eager_start=False
+                )
+        if now - self.started_at < self.grace:
             return
         for key, rule in self.rules.items():
             now = monotonic()
@@ -96,6 +112,33 @@ class Watcher:
                 self.running[key] = self.hass.async_create_background_task(
                     self.evaluate(key), f"Watcher: {key}", eager_start=False
                 )
+
+    async def run_job(self, key):
+        """Run a configured lifecycle callback without overlapping the same job."""
+        config = self.jobs[key]
+        delay = config["interval_seconds"]
+        outcome = "ok"
+        started_at = monotonic()
+        try:
+            if self.job_guards[key].async_render() is not True:
+                outcome = "skipped"
+                return
+            reply = await self.call(config, response=config["adaptive_delay"])
+            if config["adaptive_delay"]:
+                seconds = reply.get("next_check_seconds") if isinstance(reply, dict) else None
+                if type(seconds) is not int or not 5 <= seconds <= 86400:
+                    raise HomeAssistantError("Invalid next check delay")
+                delay = seconds
+        except Exception:
+            outcome = "error"
+            _LOGGER.warning("Watcher job %s could not complete its check", key)
+        finally:
+            anchor = monotonic() if config["adaptive_delay"] else started_at
+            self.job_due[key] = anchor + delay
+            self.job_status[key] = {
+                "outcome": outcome, "checked_at": time(), "next_check_seconds": delay,
+            }
+            self.job_running.pop(key, None)
 
     async def evaluate(self, key):
         rule = self.rules[key]
@@ -184,12 +227,15 @@ class Watcher:
     @callback
     def start(self):
         self.started_at = monotonic()
+        self.job_due = {
+            key: self.started_at + job["start_delay_seconds"] for key, job in self.jobs.items()
+        }
         cancel_tick = async_track_time_interval(self.hass, self.tick, timedelta(seconds=5))
 
         @callback
         def stop(_event):
             cancel_tick()
-            for task in list(self.running.values()):
+            for task in (*self.running.values(), *self.job_running.values()):
                 task.cancel()
 
         self.hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, stop)
@@ -260,13 +306,22 @@ async def async_setup(hass, config):
                 "incident": asdict(watcher.incidents[key]) if key in watcher.incidents else None,
             }
             for key in watcher.rules
-        }, "journal_available": not watcher.writing_failed}
+        }, "jobs": watcher.job_status, "journal_available": not watcher.writing_failed}
 
     async def pending(_call):
         return {"notices": watcher.pending()}
 
     async def acknowledge(call):
         await watcher.acknowledge(call.data)
+
+    async def deliver(call):
+        action = watcher.routes.get(call.data["route"])
+        if action is None:
+            raise HomeAssistantError("Unknown Watchdog delivery route")
+        domain, service = action.split(".")
+        await hass.services.async_call(
+            domain, service, call.data["payload"], blocking=True, context=call.context
+        )
 
     for name, handler in (("status", status), ("pending_notifications", pending)):
         async_register_admin_service(
@@ -277,6 +332,11 @@ async def async_setup(hass, config):
         vol.Required("incident_id"): vol.All(str, vol.Match(r"^[0-9a-f]{32}$")),
         vol.Required("kind"): vol.In(("fault", "recovered")),
     }))
+    async_register_admin_service(hass, DOMAIN, "deliver", deliver, schema=vol.Schema({
+        vol.Required("route"): identifier,
+        vol.Required("payload"): dict,
+    }))
+
     @callback
     def start(_hass):
         watcher.start()

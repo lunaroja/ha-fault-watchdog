@@ -41,3 +41,23 @@ An in-Core watcher depends on a running Core. Use Home Assistant OS Supervisor w
 Start in observation mode with existing alerting and recovery owners in place. Run the example regression tests before moving a rule onto the Home Assistant host. Compare timeline and state with the existing observer, including one startup or replay of a known fault. Enable an automatic action only after verifying its exact target and postcondition. To roll back, remove the new notifier, restore prior rules and restart with the new watcher rules disabled or removed. Keep the journal when pausing the component so uncertainty and prior attempts are available on resumption.
 
 Rule IDs are persistent identities. Reuse an ID for timing and wording changes, and choose a new ID for a different fault or resource. The local journal's version is independent of the integration version. Unknown journal versions fail closed.
+
+## Migrating a specialist monitor
+
+Prefer a declarative rule with a read-only probe for new faults. A monitor
+that already owns a domain-specific lifecycle can instead expose one guarded
+Home Assistant action and let `jobs` own its cadence. Use this for such cases
+as backup mount retries or a firmware episode that must retain its durable
+attempt marker. A job has an explicit action, fixed input, interval, and
+optional startup delay and a `when` template. Use that guard to honor a disabled automation before invoking it. An adaptive job may return `next_check_seconds`
+between 5 and 86400. Failed callbacks use the configured default interval.
+Only the result code, timestamp and selected delay are exposed. The callback
+keeps its own prerequisite, retry, and idempotency checks because a timeout can
+leave the underlying action in an uncertain state.
+
+Configure `routes` to map stable identifiers to native `notify.*` or
+`persistent_notification.create/dismiss` actions. `fault_watchdog.deliver`
+is admin-only and forwards to a configured route using the selected payload.
+It awaits delivery so callers can keep existing receipt and cooldown logic.
+It is a bridge for migration and event-driven policies; declarative watcher
+rules use the durable incident and Notifier blueprint path where possible.

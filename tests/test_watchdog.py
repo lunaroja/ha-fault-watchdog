@@ -256,3 +256,67 @@ async def test_scheduler_keeps_sampling_after_synchronous_healthy_ticks(
     runner.tick()
     await runner.running["sample"]
     assert runner.incidents["sample"].cleared_at is None
+
+
+async def test_jobs_use_adaptive_delay_without_overlapping(hass, tmp_path, enable_custom_integrations):
+    entered, release = asyncio.Event(), asyncio.Event()
+    calls = []
+
+    async def check(call):
+        calls.append(call)
+        entered.set()
+        await release.wait()
+        return {"next_check_seconds": 75, "discarded": "private response"}
+
+    hass.services.async_register("fixture", "check", check, supports_response=SupportsResponse.ONLY)
+    hass.config.config_dir = str(tmp_path)
+    assert await async_setup_component(hass, DOMAIN, {DOMAIN: {
+        "jobs": {"fixture_check": {"action": "fixture.check", "interval_seconds": 300,
+                                   "adaptive_delay": True}},
+    }})
+    runner = hass.data[DOMAIN]
+    runner.tick()
+    await asyncio.wait_for(entered.wait(), 4)
+    try:
+        runner.tick()
+        assert len(calls) == 1
+    finally:
+        release.set()
+        await runner.job_running["fixture_check"]
+    assert runner.job_status["fixture_check"]["next_check_seconds"] == 75
+    assert "private response" not in str(runner.job_status)
+    assert runner.job_due["fixture_check"] > monotonic()
+
+
+async def test_routes_allow_only_configured_transport(hass, tmp_path, enable_custom_integrations, hass_read_only_user):
+    hass.config.config_dir = str(tmp_path)
+    calls = async_mock_service(hass, "notify", "fictional")
+    assert await async_setup_component(hass, DOMAIN, {
+        DOMAIN: {"routes": {"phone": "notify.fictional"}},
+    })
+    payload = {"route": "phone", "payload": {"message": "Synthetic"}}
+    await hass.services.async_call(DOMAIN, "deliver", payload, blocking=True)
+    assert [call.data["message"] for call in calls] == ["Synthetic"]
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call(DOMAIN, "deliver", payload, blocking=True,
+                                      context=Context(user_id=hass_read_only_user.id))
+    assert len(calls) == 1
+
+
+async def test_job_requires_true_guard_and_rechecks_later(hass, tmp_path, enable_custom_integrations):
+    hass.config.config_dir = str(tmp_path)
+    calls = async_mock_service(hass, "fixture", "check")
+    assert await async_setup_component(hass, DOMAIN, {DOMAIN: {"jobs": {"probe": {
+        "action": "fixture.check", "interval_seconds": 60,
+        "when": "{{ is_state('input_boolean.fixture_armed', 'on') }}",
+    }}}})
+    runner = hass.data[DOMAIN]
+    runner.tick()
+    await runner.job_running["probe"]
+    assert not calls
+    assert runner.job_status["probe"]["outcome"] == "skipped"
+    hass.states.async_set("input_boolean.fixture_armed", "on")
+    runner.job_due["probe"] = 0
+    runner.tick()
+    await runner.job_running["probe"]
+    assert len(calls) == 1
