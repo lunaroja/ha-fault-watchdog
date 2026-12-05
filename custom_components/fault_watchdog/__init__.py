@@ -94,7 +94,7 @@ class Watcher:
             if now >= self.due[key] and key not in self.running:
                 self.due[key] = now + rule["interval_seconds"]
                 self.running[key] = self.hass.async_create_background_task(
-                    self.evaluate(key), f"Watcher: {key}"
+                    self.evaluate(key), f"Watcher: {key}", eager_start=False
                 )
 
     async def evaluate(self, key):

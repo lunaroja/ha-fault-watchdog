@@ -234,3 +234,25 @@ async def test_non_admin_cannot_read_pending_notices(
             DOMAIN, "pending_notifications", blocking=True, return_response=True,
             context=Context(user_id=hass_read_only_user.id),
         )
+
+
+async def test_scheduler_keeps_sampling_after_synchronous_healthy_ticks(
+    hass, tmp_path, enable_custom_integrations
+):
+    """A fast task must not finish before its in-flight handle is stored."""
+    runner = await setup(hass, tmp_path, {"sample": {
+        "title": "Example",
+        "fault": "{{ is_state('input_boolean.fixture_fault', 'on') }}",
+    }})
+    hass.states.async_set("input_boolean.fixture_fault", "off")
+    for _ in range(2):
+        runner.due["sample"] = 0
+        runner.tick()
+        await runner.running["sample"]
+        assert "sample" not in runner.running
+        assert not runner.incidents
+    hass.states.async_set("input_boolean.fixture_fault", "on")
+    runner.due["sample"] = 0
+    runner.tick()
+    await runner.running["sample"]
+    assert runner.incidents["sample"].cleared_at is None
